@@ -33,6 +33,7 @@ public static class Diagnostics
             if (File.Exists(Paths.AwgSourceConf)) Put("awg-source.conf", RedactKeys(File.ReadAllText(Paths.AwgSourceConf)));
             if (File.Exists(Paths.AwgTunnelConf)) Put("awg-tunnel.conf", RedactKeys(File.ReadAllText(Paths.AwgTunnelConf)));
 
+            if (AwgEngine.IsInstalled) Put("awg-show.txt", AwgEngine.Show());
             Put("winws-dryrun.txt", await Task.Run(() => DryRunAll(p)));
             Put("dns.txt", await DnsInfo(p));
 
@@ -86,6 +87,8 @@ public static class Diagnostics
         sb.AppendLine();
         var conflicts = ZapretEngine.FindConflicts();
         sb.AppendLine("Конфликты: " + (conflicts.Count == 0 ? "нет" : string.Join("; ", conflicts)));
+        var vpns = OtherVpn.Active();
+        sb.AppendLine("Другие VPN: " + (vpns.Count == 0 ? "нет" : string.Join("; ", vpns)));
         foreach (var name in new[] { "GoodbyeDPI", "zapret", "winws1", "winws2", "AmneziaWGManager", "WireGuardManager" })
         {
             var s = ServiceManager.QueryState(name);

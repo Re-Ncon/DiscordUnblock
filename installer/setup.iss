@@ -1,6 +1,6 @@
 ﻿; Установщик Discord Unblock (Inno Setup 6)
 #define AppName "Discord + YouTube Unblock"
-#define AppVer "1.0.1"
+#define AppVer "1.0.2"
 #define AppExe "DiscordUnblock.exe"
 
 [Setup]

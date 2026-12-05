@@ -118,6 +118,8 @@ public sealed class MainForm : Form
                       "Добавьте папку программы в исключения и переустановите.");
         foreach (var c in ZapretEngine.FindConflicts())
             Log.Write($"ВНИМАНИЕ: запущен {c}. Он конфликтует с этой программой — закройте/удалите его.");
+        foreach (var v in OtherVpn.Active())
+            Log.Write($"ВНИМАНИЕ: включён другой VPN: {v}. Выключите его на время проверки — иначе результаты недостоверны, а голос может не работать.");
         if (State.Load().Mode == "off")
             Log.Write("Обход выключен. Нажмите «Автоподбор» — программа сама найдёт рабочий способ.");
     }
@@ -230,9 +232,10 @@ public sealed class MainForm : Form
         if (_autoCts != null) { _autoCts.Cancel(); return; }
 
         var conflicts = ZapretEngine.FindConflicts();
+        conflicts.AddRange(OtherVpn.Active().Select(v => "VPN: " + v));
         if (conflicts.Count > 0 &&
-            MessageBox.Show(this, "Запущены программы, которые помешают:\n\n" + string.Join("\n", conflicts) +
-                                  "\n\nЗакройте их. Продолжить всё равно?", "Конфликт",
+            MessageBox.Show(this, "Включены программы, которые помешают или исказят проверку:\n\n• " + string.Join("\n• ", conflicts) +
+                                  "\n\nОтключите их (Happ, WARP, AmneziaVPN, Check Point). Продолжить всё равно?", "Конфликт",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
             return;
 
@@ -386,6 +389,12 @@ public sealed class MainForm : Form
 
     private async Task OnAwgOn()
     {
+        var vpns = OtherVpn.Active();
+        if (vpns.Count > 0 &&
+            MessageBox.Show(this, "Включены другие VPN:\n\n• " + string.Join("\n• ", vpns) +
+                                  "\n\nС ними туннель часто не может связаться с сервером. Отключите их. Продолжить всё равно?",
+                "Другие VPN", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            return;
         await Busy(() =>
         {
             Controller.EnableAwg(_profile);
