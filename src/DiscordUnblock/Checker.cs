@@ -25,7 +25,20 @@ public static class Checker
         var res = new CheckResult();
         var tasks = p.CheckUrls!.Select(u => CheckUrl(u, ct)).ToList();
         tasks.AddRange(p.BigCheckUrls!.Select(u => CheckBig(u, ct)));
-        foreach (var item in await Task.WhenAll(tasks)) res.Items.Add(item);
+        var items = await Task.WhenAll(tasks);
+
+        // Один повтор для упавших: отдельные адреса (например i.ytimg.com) бывают нестабильны
+        var urls = p.CheckUrls!.Concat(p.BigCheckUrls!).ToList();
+        var retry = Enumerable.Range(0, items.Length).Where(i => !items[i].Ok).ToList();
+        if (retry.Count > 0 && retry.Count < items.Length)
+        {
+            var again = await Task.WhenAll(retry.Select(i =>
+                i < p.CheckUrls!.Count ? CheckUrl(urls[i], ct) : CheckBig(urls[i], ct)));
+            for (var k = 0; k < retry.Count; k++)
+                if (again[k].Ok) items[retry[k]] = again[k] with { Detail = again[k].Detail + " (со 2-й попытки)" };
+        }
+
+        res.Items.AddRange(items);
         return res;
     }
 

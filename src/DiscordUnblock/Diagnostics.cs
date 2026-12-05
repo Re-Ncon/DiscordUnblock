@@ -70,7 +70,7 @@ public static class Diagnostics
         sb.AppendLine($"Windows:      {Environment.OSVersion.VersionString} ({(Environment.Is64BitOperatingSystem ? "x64" : "x86")})");
         sb.AppendLine($"Папка:        {Paths.AppDir}");
         sb.AppendLine($"Режим:        {st.Mode}, стратегия: {st.StrategyId}");
-        sb.AppendLine($"Профиль:      {p.Name} v{p.Version} ({(File.Exists(Paths.ProfileFile) ? "импортирован" : "встроенный")})");
+        sb.AppendLine($"Профиль:      {p.Name} v{p.Version} ({(File.Exists(Paths.ProfileFile) ? "импортирован" : "встроенный")}){(p.FallbackActive ? ", ЗАПАСНОЙ фильтр" : "")}");
         sb.AppendLine();
         sb.AppendLine($"Служба zapret:     {StateName(ServiceManager.QueryState(ZapretEngine.ServiceName))}");
         sb.AppendLine($"Драйвер WinDivert: {StateName(ServiceManager.QueryState("WinDivert"))}");
@@ -100,6 +100,8 @@ public static class Diagnostics
     private static string DryRunAll(Profile p)
     {
         if (!ZapretEngine.EngineAvailable) return "winws.exe отсутствует";
+        // при работающей службе winws отказывается стартовать второй копией («already running») — это не ошибка
+        if (ZapretEngine.IsRunning) return "пропущено: служба winws работает (значит, параметры текущей стратегии корректны)";
         var sb = new StringBuilder();
         foreach (var s in p.Strategies!)
         {

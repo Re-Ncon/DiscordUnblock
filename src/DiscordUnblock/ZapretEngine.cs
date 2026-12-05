@@ -24,6 +24,17 @@ public static class ZapretEngine
 
     public static void Enable(Profile p, Strategy s)
     {
+        try { EnableOnce(p, s); }
+        catch (Exception ex) when (p.CanFallback)
+        {
+            Log.Write($"Основной фильтр не запустился ({ex.Message}). Пробую запасной фильтр (без расширенного голоса)…");
+            p.FallbackActive = true;
+            EnableOnce(p, s);
+        }
+    }
+
+    private static void EnableOnce(Profile p, Strategy s)
+    {
         EnsureEngine();
         p.WriteLists();
         var args = p.BuildArgs(s);

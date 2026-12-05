@@ -266,9 +266,19 @@ public sealed class MainForm : Form
                 ct.ThrowIfCancellationRequested();
                 var s = list[i];
                 Log.Write($"[{i + 1}/{list.Count}] {s.Name}…");
-                using (var run = await Task.Run(() => ZapretEngine.StartTest(p, s), ct))
+                var run = await Task.Run(() => ZapretEngine.StartTest(p, s), ct);
+                await Task.Delay(1500, ct);
+                if (!run.Alive && p.CanFallback)
                 {
+                    Log.Write("   winws не принял основной фильтр:" + Environment.NewLine + run.Output +
+                              Environment.NewLine + "   Перехожу на запасной фильтр (без расширенного голоса).");
+                    run.Dispose();
+                    p.FallbackActive = true;
+                    run = await Task.Run(() => ZapretEngine.StartTest(p, s), ct);
                     await Task.Delay(1500, ct);
+                }
+                using (run)
+                {
                     if (!run.Alive)
                     {
                         Log.Write("   winws завершился с ошибкой:" + Environment.NewLine + run.Output);
@@ -332,11 +342,46 @@ public sealed class MainForm : Form
     {
         using var dlg = new OpenFileDialog { Filter = "AmneziaWG / WireGuard (*.conf)|*.conf|Все файлы|*.*", Title = "Конфиг AmneziaWG" };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        await Busy(() =>
+        await ImportAny(dlg.FileName);
+    }
+
+    /// <summary>Тип файла определяется по содержимому, а не по кнопке/расширению.</summary>
+    private async Task ImportAny(string path)
+    {
+        string text;
+        try { text = File.ReadAllText(path); }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error); return; }
+
+        var t = text.TrimStart('﻿', ' ', '\t', '\r', '\n');
+        var isAwg = text.Contains("[Interface]", StringComparison.OrdinalIgnoreCase) &&
+                    text.Contains("[Peer]", StringComparison.OrdinalIgnoreCase);
+        var isJson = t.StartsWith('{') || t.StartsWith("//");
+
+        if (isAwg)
         {
-            AwgEngine.Import(dlg.FileName);
-            if (AwgEngine.IsRunning) Controller.EnableAwg(_profile); // применить новый конфиг сразу
-        });
+            await Busy(() =>
+            {
+                AwgEngine.Import(path);
+                if (AwgEngine.IsRunning) Controller.EnableAwg(_profile); // применить новый конфиг сразу
+            });
+        }
+        else if (isJson)
+        {
+            await Busy(() =>
+            {
+                var p = Profile.Import(text);
+                _profile = p;
+                Log.Write($"Импортирован конфиг «{p.Name}» v{p.Version}: стратегий {p.Strategies!.Count}, доменов {p.Domains!.Count}");
+                ReapplyAfterProfileChange();
+            });
+            FillStrategies();
+        }
+        else
+        {
+            Log.Write($"Импорт: {Path.GetFileName(path)} — неизвестный формат");
+            MessageBox.Show(this, "Файл не похож ни на профиль стратегий (.json), ни на конфиг AmneziaWG (.conf).",
+                "Импорт", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private async Task OnAwgOn()
@@ -352,29 +397,11 @@ public sealed class MainForm : Form
     {
         using var dlg = new OpenFileDialog
         {
-            Filter = "Конфиги (*.json;*.conf)|*.json;*.conf|Профиль стратегий (*.json)|*.json|AmneziaWG (*.conf)|*.conf",
+            Filter = "Конфиги (*.json;*.conf;*.txt)|*.json;*.conf;*.txt|Все файлы|*.*",
             Title = "Импорт конфига",
         };
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-
-        if (dlg.FileName.EndsWith(".conf", StringComparison.OrdinalIgnoreCase))
-        {
-            await Busy(() =>
-            {
-                AwgEngine.Import(dlg.FileName);
-                if (AwgEngine.IsRunning) Controller.EnableAwg(_profile);
-            });
-            return;
-        }
-
-        await Busy(() =>
-        {
-            var p = Profile.Import(File.ReadAllText(dlg.FileName));
-            _profile = p;
-            Log.Write($"Импортирован конфиг «{p.Name}» v{p.Version}: стратегий {p.Strategies!.Count}, доменов {p.Domains!.Count}");
-            ReapplyAfterProfileChange();
-        });
-        FillStrategies();
+        await ImportAny(dlg.FileName);
     }
 
     private async Task OnReset()

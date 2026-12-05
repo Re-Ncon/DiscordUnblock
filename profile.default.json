@@ -2,17 +2,23 @@
   // Встроенный профиль. Чтобы обновить стратегии без переустановки — сделайте JSON
   // с теми же полями (можно только "strategies") и загрузите его кнопкой «Импорт конфига».
   // Подстановки: %BIN% — папка engine\files\ (fake-пакеты), %LIST% — домены Discord, %IPSET% — подсети Discord.
-  "version": 1,
-  "name": "builtin-2026-12 (Discord + YouTube)",
+  "version": 2,
+  "name": "builtin-2026-12b (Discord + YouTube)",
 
-  // WinDivert перехватывает только эти порты. Всё остальное идёт мимо программы вообще.
-  "wf": "--wf-tcp=80,443,2053,2083,2087,2096,8443 --wf-udp=443,19294-19344,50000-50100",
+  // Что вообще перехватывает WinDivert. Всё остальное идёт мимо программы.
+  // Голос Discord идёт на UDP 50000–65535, но на уровне драйвера ловятся только пакеты Discord:
+  // сигнатура IP Discovery, STUN или адреса голосовых серверов Discord — игры и прочий UDP не трогаются.
+  "wf": "--wf-tcp=80,443,2053,2083,2087,2096,8443 --wf-udp=443,19294-19344 --wf-raw-part=\"outbound and ip and udp.DstPort>=50000 and ((udp.PayloadLength=74 and udp.Payload32[0]=0x00010046) or (udp.PayloadLength>=20 and udp.Payload32[1]=0x2112A442) or (ip.DstAddr>=66.22.192.0 and ip.DstAddr<=66.22.255.255) or (ip.DstAddr>=138.128.136.0 and ip.DstAddr<=138.128.143.255))\"",
 
-  // Добавляются к каждой стратегии. В каждом блоке есть фильтр «только Discord»:
-  // hostlist (по SNI/Host) или распознавание голосового протокола Discord.
+  // Запасной фильтр: если winws не принял "wf", используется этот (без голоса на портах выше 50100).
+  "wfFallback": "--wf-tcp=80,443,2053,2083,2087,2096,8443 --wf-udp=443,19294-19344,50000-50100",
+
+  // Добавляются к каждой стратегии. В каждом блоке есть фильтр «только Discord/YouTube»:
+  // hostlist (по SNI/Host), распознавание голосового протокола Discord или ipset Discord.
   "commonBlocks": [
     "--filter-udp=443 --hostlist=\"%LIST%\" --dpi-desync=fake --dpi-desync-repeats=6 --dpi-desync-fake-quic=\"%BIN%quic_initial_www_google_com.bin\"",
-    "--filter-udp=19294-19344,50000-50100 --filter-l7=discord,stun --dpi-desync=fake --dpi-desync-repeats=6",
+    "--filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --dpi-desync=fake --dpi-desync-repeats=6",
+    "--filter-udp=50000-65535 --ipset=\"%IPSET%\" --dpi-desync=fake --dpi-desync-any-protocol=1 --dpi-desync-cutoff=d3 --dpi-desync-repeats=6 --dpi-desync-fake-unknown-udp=\"%BIN%quic_initial_www_google_com.bin\"",
     "--filter-tcp=80 --hostlist=\"%LIST%\" --dpi-desync=fake,multisplit --dpi-desync-autottl=2 --dpi-desync-fooling=md5sig"
   ],
 

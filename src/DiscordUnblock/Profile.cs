@@ -24,6 +24,11 @@ public sealed class Profile
     public string? Name { get; set; }
     /// <summary>Какие порты вообще перехватывает WinDivert (всё остальное даже не попадает в winws).</summary>
     public string? Wf { get; set; }
+    /// <summary>Запасной "wf", если winws не принял основной.</summary>
+    public string? WfFallback { get; set; }
+    /// <summary>Во время работы: основной wf не принят, используется запасной.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool FallbackActive { get; set; }
+    public bool CanFallback => !FallbackActive && !string.IsNullOrWhiteSpace(WfFallback);
     public List<string>? CommonBlocks { get; set; }
     public List<Strategy>? Strategies { get; set; }
     /// <summary>Домены Discord (поддомены включаются автоматически).</summary>
@@ -91,7 +96,7 @@ public sealed class Profile
     public void FillFrom(Profile d)
     {
         Name ??= d.Name;
-        if (string.IsNullOrWhiteSpace(Wf)) Wf = d.Wf;
+        if (string.IsNullOrWhiteSpace(Wf)) { Wf = d.Wf; WfFallback ??= d.WfFallback; }
         CommonBlocks ??= d.CommonBlocks;
         if (Strategies is null || Strategies.Count == 0) Strategies = d.Strategies;
         if (Domains is null || Domains.Count == 0) Domains = d.Domains;
@@ -124,7 +129,7 @@ public sealed class Profile
     public string BuildArgs(Strategy s)
     {
         var blocks = s.Blocks.Concat(CommonBlocks!).Where(b => !string.IsNullOrWhiteSpace(b));
-        var args = Wf + " " + string.Join(" --new ", blocks);
+        var args = (FallbackActive ? WfFallback : Wf) + " " + string.Join(" --new ", blocks);
         return args
             .Replace("%BIN%", Paths.FakeDir)
             .Replace("%LIST%", Paths.DomainsFile)
