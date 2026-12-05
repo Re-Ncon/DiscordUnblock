@@ -1,0 +1,6 @@
+bin/
+obj/
+publish/
+out/
+engine/
+third_party/
