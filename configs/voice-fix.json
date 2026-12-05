@@ -1,0 +1,18 @@
+{
+  // Исправление голоса Discord («RTC подключение» висит).
+  // Discord ведёт голос на UDP 50000–65535, а стандартный фильтр ловит только 50000–50100.
+  // Перехват на уровне драйвера ограничен только пакетами Discord:
+  // сигнатура IP Discovery, STUN или адреса голосовых серверов Discord — игры и прочий UDP не трогаются.
+  // Стратегии TCP берутся из встроенного профиля.
+  "version": 2,
+  "name": "voice-fix-2026-12",
+
+  "wf": "--wf-tcp=80,443,2053,2083,2087,2096,8443 --wf-udp=443,19294-19344 --wf-raw-part=\"outbound and ip and udp.DstPort>=50000 and ((udp.PayloadLength=74 and udp.Payload32[0]=0x00010046) or (udp.PayloadLength>=20 and udp.Payload32[1]=0x2112A442) or (ip.DstAddr>=66.22.192.0 and ip.DstAddr<=66.22.255.255) or (ip.DstAddr>=138.128.136.0 and ip.DstAddr<=138.128.143.255))\"",
+
+  "commonBlocks": [
+    "--filter-udp=443 --hostlist=\"%LIST%\" --dpi-desync=fake --dpi-desync-repeats=6 --dpi-desync-fake-quic=\"%BIN%quic_initial_www_google_com.bin\"",
+    "--filter-udp=19294-19344,50000-65535 --filter-l7=discord,stun --dpi-desync=fake --dpi-desync-repeats=6",
+    "--filter-udp=50000-65535 --ipset=\"%IPSET%\" --dpi-desync=fake --dpi-desync-any-protocol=1 --dpi-desync-cutoff=d3 --dpi-desync-repeats=6 --dpi-desync-fake-unknown-udp=\"%BIN%quic_initial_www_google_com.bin\"",
+    "--filter-tcp=80 --hostlist=\"%LIST%\" --dpi-desync=fake,multisplit --dpi-desync-autottl=2 --dpi-desync-fooling=md5sig"
+  ]
+}
